@@ -305,6 +305,7 @@ The image needs roughly 600 MB to run (pandas + scikit-learn + Streamlit + an Is
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| `ImportError` at `pyarrow/lib.pyx`, line 42, in `init pyarrow.lib` (the message is hidden on Streamlit Cloud) | pyarrow 26 and newer require NumPy 2, but `requirements.txt` pins `numpy==1.26.4` | `requirements.txt` now pins `pyarrow==25.0.1`, the last release that imports under NumPy 1.x; rebuild the app after pulling that commit |
 | the console opens but every counter is 0 | the warm-up did not run or did not finish | check the app log for the `[chaintrace] warm-up complete: ...` line; the main file must be `streamlit_app.py` or `app/cloud_app.py`, not `dashboard.py` |
 | the deploy form says it cannot find your file, or its picker looks out of date | the form caches the repository tree, and it only sees repositories the Streamlit GitHub app is allowed to read | reload the deploy page, re-check the repository and branch, and grant access to the repository in GitHub if it is missing; the picker is a text field, so the path can also just be typed |
 | `ModuleNotFoundError: No module named 'src'` on a host | the file being run is outside the project tree | every entrypoint puts the project root on `sys.path` from its own `__file__`, so run one of the repository's own entrypoints (`app/cloud_app.py`, `app/dashboard.py`) rather than a copy of them |

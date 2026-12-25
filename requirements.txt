@@ -3,6 +3,8 @@ uvicorn[standard]==0.30.6
 streamlit==1.38.0
 pandas==2.2.2
 numpy==1.26.4
+# pyarrow 26+ requires NumPy 2.0 (ImportError at import); 25.0.1 is the last with numpy 1.x
+pyarrow==25.0.1
 scikit-learn==1.5.1
 networkx==3.3
 pyvis==0.3.2
