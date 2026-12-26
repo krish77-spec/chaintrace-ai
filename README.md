@@ -6,7 +6,7 @@ SIH 2026 · Problem statement **SIH26146** · NTRO · Cryptocurrency · Team of 
 [![CI](https://github.com/krish77-spec/chaintrace-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/krish77-spec/chaintrace-ai/actions/workflows/ci.yml)
 [![Python 3.11](https://img.shields.io/badge/python-3.11-3776ab.svg)](requirements.txt)
 [![Runtime 100% offline](https://img.shields.io/badge/runtime-100%25%20offline-success.svg)](#16-offline-guarantees)
-[![Tests](https://img.shields.io/badge/tests-67%20passing-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-69%20passing-brightgreen.svg)](tests/)
 [![Docs](https://img.shields.io/badge/docs-14%20parts-informational.svg)](GUIDE.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -112,7 +112,7 @@ python scripts/validate_detections.py      # precision/recall vs the planted gro
 
 streamlit run app/dashboard.py             # dashboard on :8501
 uvicorn src.api.main:app --port 8000       # API on :8000
-pytest -q                                  # 67 tests, ~19 s
+pytest -q                                  # 69 tests, ~20 s
 ```
 
 Or skip the Docker image entirely and let the app warm itself up — this is the same entrypoint the
@@ -431,14 +431,19 @@ pytest tests/test_pipeline.py -q -k api
 
 *The only screen a judge or investigator actually looks at.*
 
-Person C built four screens in `app/dashboard.py`, on a dark "investigator console"
+Person C built five screens in `app/dashboard.py`, on a dark "investigator console"
 theme (`.streamlit/config.toml` plus a small CSS layer):
 
-1. **🎯 Ranked Alerts** — counters, filters, the ranked table (risk drawn as a progress
-   bar), the selected alert's reasons, a per-detector evidence bar chart, feature
-   contributions, recommended action, and stage timings annotated with who owns which
-   stage.
-2. **🕸 Interactive Graph** — Plotly network layout (seeded) with colour-by
+1. **🎯 Ranked Alerts** — counters, filters, an alert priority queue of the top risks, the
+   ranked table (risk drawn as a progress bar), the selected alert's reasons, a per-detector
+   evidence bar chart, feature contributions, recommended action, and stage timings annotated
+   with who owns which stage.
+2. **🌍 World Map** — the offline global footprint: every flagged wallet and transaction is
+   placed in the countries its correlated network packets came from, drawn on a bundled
+   Natural Earth 110m basemap with India's full official boundary (no tile server, no internet),
+   glowing country markers, a country table and an **Explore a country** dossier of the flagged
+   accounts there.
+3. **🕸 Interactive Graph** — Plotly network layout (seeded) with colour-by
    risk/cluster/type, node-size-by-degree, hover dossiers, **click-to-focus** (head node +
    direct connections lit, everything else faded, amber breadcrumbs for the route walked),
    a hop dropdown, a clickable connections table and an always-available **🔄 Reset the graph**
@@ -446,7 +451,8 @@ theme (`.streamlit/config.toml` plus a small CSS layer):
    entity's **own timeline** (one dot per connection, sized by amount), the alerts that
    mention it, a timeline replay scrubber, and a download of the neighbourhood as a
    self-contained pyvis HTML.
-3. **🔒 Evidence & Integrity** — the evidence package, the SHA-256 hash, an in-UI
+4. **🌐 Infrastructure** — the flagged activity rolled up by provider (ASN) and country.
+5. **🔒 Evidence & Integrity** — the evidence package, the SHA-256 hash, an in-UI
    re-verification button (it recomputes the hash live and reports match/mismatch), the
    ledger status card, and downloads for one alert or all of them.
 
@@ -866,8 +872,9 @@ chaintrace-ai/
 │   ├── api/                      ← main.py · routes.py · schemas.py
 │   └── utils/                    ← hashing.py (hash-chained ledger) · bitcoin.py (real address
 │                                   checksums) · casefile.py (dossiers) · infrastructure.py (ASN
-│                                   roll-up) · helpers.py
-├── app/dashboard.py              ← the four-tab investigator console
+│                                   roll-up) · geography.py (offline map attribution) · helpers.py
+├── app/dashboard.py              ← the five-tab investigator console
+├── app/assets/world_countries.geojson ← bundled Natural Earth 110m basemap (offline world map)
 ├── app/cloud_app.py              ← hosted entrypoint: warm up if needed, then run the console
 ├── streamlit_app.py              ← the same entrypoint at the filename hosted forms expect
 ├── app/cloud_app.py              ← hosted entrypoint: warm up if needed, then run the console
@@ -940,7 +947,7 @@ Four things worth knowing before you deploy:
 
 - **CI proves reproducibility, not just correctness.** `.github/workflows/ci.yml` regenerates the
 dataset, audits it against SIH26146, trains both anomaly models, runs all eight stages, scores the
-detectors against the planted ground truth, runs the 67 tests and builds the real image — on a clean
+detectors against the planted ground truth, runs the 69 tests and builds the real image — on a clean
 checkout with no data, no models and no artefacts.
 - **The artefacts are built, never committed.** On Docker the image build does it; on Streamlit
 Community Cloud `app/cloud_app.py` calls `src/bootstrap.py` on first paint and the console is

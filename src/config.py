@@ -44,6 +44,10 @@ EXPLAINER_META_PATH = ARTIFACT_DIR / "explainer_meta.json"
 GEOLITE2_CITY_DB = GEO_DIR / "GeoLite2-City.mmdb"
 GEOLITE2_ASN_DB = GEO_DIR / "GeoLite2-ASN.mmdb"
 MOCK_GEO_PATH = GEO_DIR / "mock_geoip.json"
+# Bundled offline basemap: simplified Natural Earth 110m outlines (public domain) with India's
+# full official boundary (LGD via bharatlas.com, CC BY 4.0). Shipped with the application code
+# (not under data/) so tests and containers always find it.
+WORLD_COUNTRIES_PATH = PROJECT_ROOT / "app" / "assets" / "world_countries.geojson"
 
 # Default synthetic dataset file names
 NETWORK_CSV = "network_metadata.csv"

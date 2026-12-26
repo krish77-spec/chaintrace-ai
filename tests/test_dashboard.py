@@ -59,6 +59,7 @@ def test_dashboard_builds_without_exceptions(artefacts, monkeypatch):
     assert not app.exception, [str(e.value) for e in app.exception]
     assert [tab.label for tab in app.tabs] == [
         "🎯 Ranked Alerts",
+        "🌍 World Map",
         "🕸 Interactive Graph",
         "🌐 Infrastructure",
         "🔒 Evidence & Integrity",
@@ -68,6 +69,19 @@ def test_dashboard_builds_without_exceptions(artefacts, monkeypatch):
     assert {"Records processed", "Ranked alerts", "Highest risk"}.issubset(labels)
     # the infrastructure roll-up (E) and its "what next" counters render too
     assert {"With network evidence", "Distinct providers (ASN)", "Distinct countries"}.issubset(labels)
+    # the global map screen: mule accounts attributed to countries, mapped offline
+    assert {"Mule accounts located", "Countries in footprint", "Alerts geolocated"}.issubset(labels)
+    map_specs = [
+        json.loads(element.proto.spec) for element in app.get("plotly_chart")
+    ]
+    world_maps = [
+        spec for spec in map_specs
+        if any(trace.get("type") == "choropleth" for trace in spec.get("data") or [])
+    ]
+    if world_maps:
+        # the basemap really is embedded - no tile server, nothing to fetch at runtime
+        assert world_maps[0]["data"][0].get("geojson", {}).get("features")
+        assert world_maps[0]["layout"]["height"] != 620
 
     alert_table = app.dataframe[0].value
     assert len(alert_table) > 0
@@ -386,6 +400,30 @@ def test_dashboard_focus_mode_walks_the_ladder(artefacts, monkeypatch):
         "Nothing in focus" in element.value for element in app.markdown
     ), "reset must hand back an unfocused graph"
     assert not app.error, [error.value for error in app.error]
+
+    # Searching chooses the focus once.  The search box may keep its text, but it
+    # must not re-apply the old match after each hop and pull the walk back.
+    app.text_input(key="node_search_box").set_value("bc1q").run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert len(app.session_state["graph_focus"]) == 1
+    search_head = app.session_state["graph_focus"][0]
+    assert search_head.startswith("bc1q")
+    hop_one = max(
+        direct_neighbours(search_head, payload["edges"]),
+        key=lambda node_id: degree.get(node_id, 0),
+    )
+    app.selectbox(key="focus_hop").set_value(hop_one).run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert app.session_state["graph_focus"] == [search_head, hop_one]
+    hop_two = next(
+        node_id for node_id in direct_neighbours(hop_one, payload["edges"])
+        if node_id != search_head
+    )
+    app.selectbox(key="focus_hop").set_value(hop_two).run()
+    assert app.session_state["graph_focus"] == [search_head, hop_one, hop_two]
+    app.button(key="btn_focus_back").click().run()
+    assert not app.exception, [str(e.value) for e in app.exception]
+    assert app.session_state["graph_focus"] == [search_head, hop_one]
 
 
 def test_dashboard_tolerates_missing_artefacts(monkeypatch, tmp_path):

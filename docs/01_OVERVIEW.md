@@ -109,11 +109,12 @@ chaintrace-ai/
 │   ├── deploy_hf_space.sh      publish the current commit to a Hugging Face Space (Part 14)
 │   └── export_graph_html.py    standalone offline pyvis page (no server required)
 │
-├── tests/                      67 tests, all hermetic (see conftest.py)
+├── tests/                      69 tests, all hermetic (see conftest.py)
 │   ├── conftest.py             sandboxes every data path into a tmp dir (tests can never touch the demo)
 │   ├── test_pipeline.py        19 tests: generator, parsers, enrich, correlate, graph, ML, alerts, ledger, API
-│   ├── test_dashboard.py       6 tests: the four screens, focus mode, the manual timeline seek,
+│   ├── test_dashboard.py       6 tests: the five screens, focus mode, the manual timeline seek,
 │   │                               and the dataset downloads on Screen 1
+│   ├── test_geography.py       2 tests: the bundled offline world map and country attribution
 │   ├── test_focus.py           23 tests: the focus ladder, fade, money-flow rows, timeline stats
 │   ├── test_dataset_contract.py 4 tests: a freshly generated dataset still satisfies the SIH26146 brief
 │   ├── test_xfactors.py        9 tests: the X-factors A–G (ledger, case files, benchmark, replay, infra)
@@ -389,9 +390,10 @@ so the dashboard can always render something.
   `new_alert_id`. Deterministic and single-handle per entry — an earlier version wrote each entry twice
   through two file handles.
 
-### `app/dashboard.py` — the console (717 lines)
+### `app/dashboard.py` — the console
 
-Streamlit app with four tabs and a control sidebar. Detailed tour in **Part 8**. Key design point:
+Streamlit app with five tabs (including the offline **🌍 World Map**) and a control sidebar.
+Detailed tour in **Part 8**. Key design point:
 `load_bundle()` prefers the **live API**, and falls back to reading the artefact files directly, so the
 dashboard works whether or not the API is up (`source: "api"` vs `"filesystem"` in the sidebar pill).
 
@@ -418,7 +420,7 @@ dashboard works whether or not the API is up (`source: "api"` vs `"filesystem"` 
   the planted chains, mixing finds the CoinJoins, risk pins seeds and propagates, alerts are explainable
   and ranked, evidence hashes verify and the ledger matches, the summary reports all stages, and the API
   endpoints (including both graph forms) respond correctly.
-- `test_dashboard.py`: the four screens build without exceptions, the focus mode walks the ladder and
+- `test_dashboard.py`: the five screens build without exceptions, the focus mode walks the ladder and
   the money-flow table reports the right counterparties, the serialized graph figure really carries the
   halo, the lit-vs-faded traces, the arrowhead annotations, the 12 animation frames and a manual
   timeline slider (and no auto-play button), and the whole app survives *missing* artefacts.
@@ -427,6 +429,10 @@ dashboard works whether or not the API is up (`source: "api"` vs `"filesystem"` 
 - `test_dataset_contract.py` (4 tests): a dataset generated from scratch at the specification's own
   default sizes still satisfies every requirement in `audit_dataset.py`, and a combined "bulk" export
   splits back into both layers without losing half its columns.
+- `test_geography.py` (2 tests): the bundled Natural Earth basemap is complete and offline (with India's
+  full official boundary, including Pakistan-administered Kashmir and Aksai Chin, checked by point-in-
+  polygon), and `mule_locations()` attributes wallet and transaction alerts to countries through evidence,
+  correlated packets and graph edges.
 - `test_xfactors.py` (9 tests): the X-factors A–G — ledger integrity and tamper detection, case-file
   export, the rules baseline, replay frames, the infrastructure roll-up, counterfactuals, and the real
   Base58Check address encoding.

@@ -108,7 +108,7 @@ checkout — no data, no models, no artefacts:
 1. `generate_sample_data.py` + `audit_dataset.py` → the dataset still satisfies the SIH26146 contract.
 2. `train_models.py` + `run_full_pipeline.py` → all eight stages still run from scratch.
 3. `validate_detections.py` → precision/recall against the planted ground truth.
-4. `pytest -q` → 67 tests.
+4. `pytest -q` → 69 tests.
 5. a second job that builds the real Docker image (nothing pushed), so "one command" stays true.
 
 > Two bugs were only ever visible in CI, which is the argument for having it: `pytest` was missing

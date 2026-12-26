@@ -98,7 +98,7 @@ uvicorn src.api.main:app --port 8000
 Check the installation before a demo:
 
 ```bash
-python -m pytest -q                    # 67 tests, ~19 s
+python -m pytest -q                    # 69 tests, ~20 s
 python scripts/audit_dataset.py        # 32 dataset-contract checks vs the SIH26146 brief
 python scripts/validate_detections.py  # detector precision/recall vs planted ground truth
 ```
@@ -135,7 +135,7 @@ The 12 endpoints:
 
 ## 8.1 Dashboard tour
 
-The dashboard is one Streamlit page with a **sidebar** and **four tabs**. It prefers the live API and
+The dashboard is one Streamlit page with a **sidebar** and **five tabs**. It prefers the live API and
 falls back to the artefact files, so it never shows an empty screen just because the API is down.
 
 ### Sidebar (controls)
@@ -160,7 +160,21 @@ falls back to the artefact files, so it never shows an empty screen just because
   transactions, the risk paths back to a seed, and the recommended action.
 - **CSV download** of the filtered alert list for a report.
 
-### Tab 2 — 🕸 Interactive Graph
+### 🌍 World Map
+
+- **Mule accounts located**, **Countries in footprint**, **Alerts geolocated** and **Highest-risk country**
+  counters: how many flagged wallets/txs are attributed to a country, via alert network evidence and the
+  correlated packets of their transactions.
+- An **offline world map** (bundled Natural Earth 110m GeoJSON in `app/assets/world_countries.geojson` — no
+  tile server, no CDN) with India's full official boundary including Pakistan-administered Kashmir and
+  Aksai Chin: countries with flagged activity filled in a teal ramp by alert count, glowing markers
+  coloured by average risk (red = critical, amber = high, teal = elevated, lime = watch). Hover a marker
+  for counts, risk and the provider behind the traffic.
+- A country table (mule accounts, transaction alerts, max risk, providers) and an **Explore a country**
+  dossier listing the flagged accounts located there.
+- Country is the source-IP GeoIP field, so it locates the **network evidence**, not a proven owner residence.
+
+### 🕸 Interactive Graph
 
 - **Colour nodes by**: *Risk score*, *Ownership cluster*, or *Node type*.
 - **Max nodes drawn** slider and a **Hide nodes below risk** slider keep the picture readable.
@@ -297,7 +311,7 @@ python scripts/export_graph_html.py
 #     (useful when the laptop running the demo has no browser access to localhost)
 
 python -m pytest -q
-#   67 tests in ~19 s, all sandboxed away from ./data
+#   69 tests in ~20 s, all sandboxed away from ./data
 
 python scripts/audit_dataset.py
 #   32 checks: minimum fields, size envelope, planted patterns, value integrity,

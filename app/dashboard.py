@@ -34,6 +34,7 @@ import sys
 import zipfile
 import zlib
 from datetime import datetime
+from html import escape as _escape_html
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -68,10 +69,11 @@ from src.utils.hashing import (  # noqa: E402
     verify_ledger,
     verify_ledger_chain,
 )
+from src.utils.geography import mule_locations, world_geojson  # noqa: E402
 from src.utils.helpers import first_seen_by_edge, format_btc  # noqa: E402
 from src.utils.infrastructure import focus_list, rollup  # noqa: E402
 
-RISK_COLOURS = ["#2b8a3e", "#94d82d", "#fcc419", "#ff922b", "#e03131"]
+RISK_COLOURS = ["#34d399", "#a3e635", "#facc15", "#fb923c", "#ff7a7a"]
 #: Legend wording for the three edge meanings, kept next to the colours in
 #: :mod:`src.utils.focus` so the graph and the timeline tell the same story.
 EDGE_LEGEND = [
@@ -102,23 +104,234 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-      .stApp { background: #0b1220; }
-      section[data-testid="stSidebar"] { background: #0e1729; border-right: 1px solid #1f2a44; }
-      h1, h2, h3, h4 { color: #e7ecf5 !important; letter-spacing: .2px; }
-      .ct-sub { color: #8fa3bf; font-size: .86rem; margin-top: -0.6rem; }
+      :root {
+          --ct-bg: #090a0c;
+          --ct-surface: #111215;
+          --ct-surface-2: #15171b;
+          --ct-border: #22252b;
+          --ct-border-soft: #1a1c21;
+          --ct-text: #f2f4f7;
+          --ct-muted: #8a909b;
+          --ct-accent: #cdf56d;
+          --ct-cyan: #7de3dd;
+          --ct-amber: #f6c453;
+          --ct-red: #ff8080;
+          --ct-violet: #9d8cff;
+      }
+      html, body, .stApp {
+          background:
+              radial-gradient(1100px 540px at 84% -12%, #171b21 0%, rgba(9,10,12,0) 62%),
+              radial-gradient(900px 480px at -5% -5%, #12151a 0%, rgba(9,10,12,0) 55%),
+              var(--ct-bg);
+          color: var(--ct-text);
+          font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      header[data-testid="stHeader"] { background: transparent; }
+      [data-testid="stDecoration"] { display: none; }
+      #MainMenu, footer { visibility: hidden; }
+      .block-container { padding-top: 1.3rem; padding-bottom: 3rem; max-width: 1520px; }
+      h1, h2, h3, h4 { color: var(--ct-text) !important; letter-spacing: -.015em; }
+      h3 { font-size: 1.1rem !important; font-weight: 650 !important; }
+      p, li, label { color: var(--ct-text); }
+      code { color: #9be9e4 !important; background: rgba(125,227,221,.08); border-radius: 6px; padding: 1px 5px; }
+      hr { border-color: var(--ct-border-soft) !important; }
+
+      /* ---------- sidebar ---------- */
+      section[data-testid="stSidebar"] {
+          background: #0c0d10;
+          border-right: 1px solid var(--ct-border-soft);
+      }
+      section[data-testid="stSidebar"] > div:first-child { padding-top: 1.1rem; }
+      section[data-testid="stSidebar"] h4 {
+          font-size: .68rem !important;
+          letter-spacing: .15em;
+          text-transform: uppercase;
+          color: var(--ct-muted) !important;
+          font-weight: 650 !important;
+          margin: 1.15rem 0 .45rem;
+      }
+      section[data-testid="stSidebar"] .stCaption p { color: var(--ct-muted); font-size: .74rem; }
+      .ct-brand { display: flex; align-items: center; gap: 11px; padding: 2px 0 4px; }
+      .ct-brand-mark {
+          width: 36px; height: 36px; border-radius: 11px;
+          background: var(--ct-accent); color: #0a0b0c;
+          display: flex; align-items: center; justify-content: center;
+          font-weight: 800; font-size: 18px; letter-spacing: -.05em;
+          box-shadow: 0 0 24px rgba(205,245,109,.22);
+          flex: 0 0 auto;
+      }
+      .ct-brand-name { font-size: 1.02rem; font-weight: 700; color: var(--ct-text); line-height: 1.15; }
+      .ct-brand-sub { font-size: .7rem; color: var(--ct-muted); margin-top: 2px; }
+
+      /* ---------- header / hero ---------- */
+      .ct-hero {
+          display: flex; justify-content: space-between; align-items: flex-end;
+          gap: 20px; flex-wrap: wrap; padding: 4px 2px 16px;
+      }
+      .ct-kicker {
+          color: var(--ct-muted); font-size: .67rem; font-weight: 650;
+          letter-spacing: .18em; text-transform: uppercase; margin-bottom: 8px;
+      }
+      .ct-title {
+          font-size: 2.1rem; line-height: 1.08; font-weight: 700;
+          letter-spacing: -.035em; color: var(--ct-text); margin: 0;
+      }
+      .ct-sub { color: var(--ct-muted); font-size: .86rem; margin-top: 7px; max-width: 760px; }
+      .ct-chiprow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+      .ct-chip {
+          display: inline-flex; align-items: center; gap: 7px;
+          background: rgba(255,255,255,.035); border: 1px solid var(--ct-border);
+          color: #d9dde4; padding: 7px 13px; border-radius: 999px;
+          font-size: .75rem; font-weight: 550; white-space: nowrap;
+      }
+      .ct-chip b { color: var(--ct-text); font-weight: 650; }
+      .ct-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ct-accent); display: inline-block; }
+      .ct-dot.warn { background: var(--ct-amber); }
+
+      /* ---------- cards / pills ---------- */
       .ct-card {
-          background: #111c33; border: 1px solid #1f2a44; border-radius: 10px;
-          padding: 14px 16px; margin-bottom: 10px;
+          background: linear-gradient(180deg, #14161a 0%, #101114 100%);
+          border: 1px solid var(--ct-border); border-radius: 18px;
+          padding: 17px 19px; margin-bottom: 12px;
+          box-shadow: 0 1px 0 rgba(255,255,255,.025) inset;
       }
       .ct-pill {
-          display: inline-block; padding: 2px 9px; border-radius: 999px;
-          font-size: .72rem; font-weight: 600; letter-spacing: .3px;
+          display: inline-block; padding: 3px 10px; border-radius: 999px;
+          font-size: .67rem; font-weight: 700; letter-spacing: .025em; white-space: nowrap;
       }
-      .ct-safe { background: #12351f; color: #69db7c; }
-      .ct-warn { background: #3d2a06; color: #ffd43b; }
-      .ct-bad  { background: #3b0d0d; color: #ff8787; }
-      code { color: #74c0fc; }
-      div[data-testid="stMetricValue"] { color: #e7ecf5; }
+      .ct-safe { background: rgba(125,227,221,.12); color: #8ff0ea; }
+      .ct-warn { background: rgba(246,196,83,.14); color: #f8cf78; }
+      .ct-bad  { background: rgba(255,128,128,.14); color: #ff9c9c; }
+      .ct-info { background: rgba(157,140,255,.14); color: #b5a7ff; }
+
+      /* ---------- alert priority queue ---------- */
+      .ct-queue-head { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 0 10px; gap: 12px; }
+      .ct-queue-title { font-size: .96rem; font-weight: 650; color: var(--ct-text); }
+      .ct-queue-sub { font-size: .73rem; color: var(--ct-muted); }
+      .ct-alert-card {
+          background: #121418; border: 1px solid var(--ct-border-soft);
+          border-left: 3px solid #2a2d33; border-radius: 14px;
+          padding: 12px 15px; margin-bottom: 8px;
+          display: flex; justify-content: space-between; align-items: center; gap: 16px;
+      }
+      .ct-alert-card.crit { border-left-color: var(--ct-red); }
+      .ct-alert-card.high { border-left-color: var(--ct-amber); }
+      .ct-alert-card.watch { border-left-color: var(--ct-cyan); }
+      .ct-alert-title {
+          font-size: .84rem; font-weight: 650; color: var(--ct-text);
+          display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      }
+      .ct-alert-reason { color: var(--ct-muted); font-size: .77rem; margin-top: 4px; max-width: 780px; }
+      .ct-alert-meta { text-align: right; white-space: nowrap; }
+      .ct-alert-score { font-size: 1.05rem; font-weight: 700; color: var(--ct-text); letter-spacing: -.02em; }
+      .ct-alert-sub { color: var(--ct-muted); font-size: .71rem; margin-top: 2px; }
+      .ct-mono { font-family: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace; font-size: .74rem; color: #c8cdd5; }
+
+      /* ---------- world map page ---------- */
+      .ct-section-head { margin: 2px 0 14px; }
+      .ct-section-title { font-size: 1.28rem; font-weight: 700; letter-spacing: -.025em; color: var(--ct-text); line-height: 1.2; }
+      .ct-section-sub { color: var(--ct-muted); font-size: .82rem; margin-top: 6px; max-width: 900px; }
+      .ct-legend { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; color: var(--ct-muted); font-size: .72rem; margin-top: 6px; }
+      .ct-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+
+      /* ---------- tabs ---------- */
+      div[data-baseweb="tab-list"] {
+          gap: 8px; background: transparent; border-bottom: 1px solid var(--ct-border-soft) !important;
+          padding-bottom: 10px; margin-bottom: 16px; flex-wrap: wrap;
+      }
+      button[data-baseweb="tab"] {
+          height: auto !important; padding: 8px 16px !important; border-radius: 999px !important;
+          background: rgba(255,255,255,.03) !important; border: 1px solid transparent !important;
+          color: var(--ct-muted) !important; font-size: .81rem !important; font-weight: 600 !important;
+      }
+      /* the label lives in a nested <p>: force it to follow the button colour */
+      button[data-baseweb="tab"] p, button[data-baseweb="tab"] div, button[data-baseweb="tab"] span {
+          color: inherit !important;
+      }
+      button[data-baseweb="tab"]:hover { color: var(--ct-text) !important; background: rgba(255,255,255,.06) !important; }
+      button[data-baseweb="tab"][aria-selected="true"] {
+          color: #0b0c0e !important; background: #eef1f4 !important; border-color: #eef1f4 !important;
+      }
+      button[data-baseweb="tab"][aria-selected="true"] p,
+      button[data-baseweb="tab"][aria-selected="true"] div,
+      button[data-baseweb="tab"][aria-selected="true"] span {
+          color: #0b0c0e !important;
+      }
+      div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { display: none !important; }
+
+      /* ---------- metrics ---------- */
+      [data-testid="stHorizontalBlock"] { gap: .7rem; }
+      div[data-testid="stMetric"] {
+          background: linear-gradient(180deg, #131519 0%, #101114 100%);
+          border: 1px solid var(--ct-border-soft); border-radius: 16px;
+          padding: 13px 16px 12px;
+          box-shadow: 0 1px 0 rgba(255,255,255,.02) inset;
+          transition: border-color .15s ease;
+      }
+      div[data-testid="stMetric"]:hover { border-color: #2c3037; }
+      div[data-testid="stMetricLabel"] p {
+          font-size: .70rem !important; color: var(--ct-muted) !important;
+          letter-spacing: .015em; font-weight: 550 !important;
+      }
+      div[data-testid="stMetricValue"] {
+          font-size: 1.55rem !important; font-weight: 700 !important; color: var(--ct-text) !important;
+          letter-spacing: -.025em; line-height: 1.25;
+      }
+      div[data-testid="stMetricDelta"] { font-size: .72rem !important; }
+
+      /* ---------- buttons / inputs ---------- */
+      .stButton > button, .stDownloadButton > button,
+      button[data-testid="stBaseButton-secondary"], button[data-testid="stBaseButton-primary"] {
+          border-radius: 999px !important; min-height: 2.25rem;
+          border: 1px solid var(--ct-border) !important;
+          background: #15171b !important; color: var(--ct-text) !important;
+          font-size: .8rem !important; font-weight: 600 !important;
+          padding: .32rem .95rem !important;
+          transition: border-color .15s ease, background .15s ease, transform .1s ease;
+      }
+      .stButton > button:hover, .stDownloadButton > button:hover {
+          border-color: #383c44 !important; background: #1a1d22 !important; color: var(--ct-text) !important;
+      }
+      .stButton > button[kind="primary"], button[data-testid="stBaseButton-primary"] {
+          background: var(--ct-accent) !important; border-color: var(--ct-accent) !important;
+          color: #0b0c0e !important; font-weight: 700 !important;
+          box-shadow: 0 0 22px rgba(205,245,109,.15);
+      }
+      /* Streamlit paints the inner label with the theme text colour (near-white).
+         The lime fill must carry dark text, so force every child to match the button. */
+      .stButton > button[kind="primary"] *,
+      button[data-testid="stBaseButton-primary"] * {
+          color: #0b0c0e !important;
+      }
+      .stButton > button[kind="primary"]:hover, button[data-testid="stBaseButton-primary"]:hover {
+          background: #d9ff7f !important; border-color: #d9ff7f !important; color: #0b0c0e !important;
+      }
+      .stButton > button:disabled { opacity: .38 !important; }
+      div[data-baseweb="select"] > div {
+          background: #121418 !important; border-color: var(--ct-border) !important;
+          border-radius: 11px !important; color: var(--ct-text) !important;
+      }
+      .stTextInput input, .stNumberInput input, div[data-baseweb="base-input"] {
+          background: #121418 !important; border-color: var(--ct-border) !important;
+          border-radius: 11px !important; color: var(--ct-text) !important;
+      }
+      .stMultiSelect [data-baseweb="tag"] { background: #1d2025 !important; border-radius: 999px !important; }
+      div[data-testid="stFileUploader"] section {
+          background: #111215 !important; border: 1px dashed #2a2d33 !important; border-radius: 14px !important;
+      }
+      div[data-testid="stDataFrame"] {
+          border: 1px solid var(--ct-border-soft); border-radius: 16px; overflow: hidden; background: #111215;
+      }
+      div[data-testid="stDataFrame"] > div { border-radius: 16px; }
+      div[data-testid="stExpander"] {
+          background: #111215; border: 1px solid var(--ct-border-soft); border-radius: 16px; overflow: hidden;
+      }
+      div[data-testid="stExpander"] summary { font-weight: 600; }
+      div[data-testid="stAlert"] { border-radius: 14px; border: 1px solid var(--ct-border-soft); background: #121418; color: var(--ct-text); }
+      div[data-testid="stPlotlyChart"], div[data-testid="stVegaLiteChart"] {
+          background: #111215; border: 1px solid var(--ct-border-soft); border-radius: 18px;
+          padding: 8px 8px 4px; overflow: hidden;
+      }
     </style>
     """,
     unsafe_allow_html=True,
@@ -324,15 +537,15 @@ def _node_colour(node: Dict[str, Any], colour_mode: str) -> str:
     if colour_mode.startswith("Ownership"):
         cluster_id = node.get("cluster_id")
         if cluster_id is None:
-            return "#495057"
+            return "#3a3e45"
         palette = [
             "#4dabf7", "#f783ac", "#69db7c", "#ffd43b", "#b197fc",
             "#ffa94d", "#63e6be", "#ff8787", "#74c0fc", "#e599f7",
         ]
         return palette[int(cluster_id) % len(palette)]
     return {
-        "wallet": "#4dabf7", "txid": "#adb5bd", "ip": "#ffa94d",
-    }.get(node.get("node_type") or "wallet", "#adb5bd")
+        "wallet": "#4dabf7", "txid": "#9aa0aa", "ip": "#ffa94d",
+    }.get(node.get("node_type") or "wallet", "#9aa0aa")
 
 
 def _hover_for(node: Dict[str, Any], faded: bool = False, clickable: bool = True) -> str:
@@ -447,7 +660,7 @@ def _network_figure(
                 size=sizes,
                 color=colours,
                 opacity=opacity,
-                line=ring or dict(width=1, color="#0b1220"),
+                line=ring or dict(width=1, color="#0c0d10"),
             ),
             text=text if text is not None else [hover_for(node) for node in subset],
             hoverinfo="text",
@@ -466,7 +679,7 @@ def _network_figure(
         figure.add_trace(
             go.Scatter(
                 x=edge_x, y=edge_y, mode="lines", hoverinfo="skip",
-                line=dict(width=0.6, color="#2b3a55"), showlegend=False,
+                line=dict(width=0.6, color="#24272d"), showlegend=False,
             )
         )
         figure.add_trace(
@@ -482,7 +695,7 @@ def _network_figure(
         figure.add_trace(
             go.Scatter(
                 x=edge_x, y=edge_y, mode="lines", hoverinfo="skip",
-                line=dict(width=0.5, color="#16233a"), showlegend=False,
+                line=dict(width=0.5, color="#17191d"), showlegend=False,
             )
         )
         for kind, label in EDGE_LEGEND:
@@ -600,7 +813,7 @@ def _network_figure(
                     marker=dict(
                         size=[flow_coin_size(item) for item in flow_edges],
                         color=[flow_colours[item["bucket"]] for item in flow_edges],
-                        line=dict(width=1.2, color="#f8f9fa"),
+                        line=dict(width=1.2, color="#f2f4f7"),
                     ),
                     showlegend=False,
                 )
@@ -631,7 +844,7 @@ def _network_figure(
                                 marker=dict(
                                     size=[flow_coin_size(item) for item in flow_edges],
                                     color=[flow_colours[item["bucket"]] for item in flow_edges],
-                                    line=dict(width=1.2, color="#f8f9fa"),
+                                    line=dict(width=1.2, color="#f2f4f7"),
                                 ),
                                 showlegend=False,
                             ),
@@ -670,7 +883,7 @@ def _network_figure(
                 text="", showarrow=True, arrowhead=3, arrowsize=1.6,
                 arrowwidth=2.0,
                 arrowcolor="#fcc419" if group == "ladder"
-                else EDGE_COLOURS.get(str(edge.get("edge_type")), "#adb5bd"),
+                else EDGE_COLOURS.get(str(edge.get("edge_type")), "#9aa0aa"),
                 opacity=0.95,
             )
 
@@ -690,8 +903,8 @@ def _network_figure(
                 node_scatter(
                     background,
                     [4 + 0.12 * min(degree.get(node["id"], 0), 40) for node in background],
-                    "#2f3c52",
-                    ring=dict(width=0.5, color="#16233a"),
+                    "#2a2d33",
+                    ring=dict(width=0.5, color="#17191d"),
                     opacity=0.32,
                     text=[hover_for(node, faded=True) for node in background],
                     name="faded - not a direct connection",
@@ -717,7 +930,7 @@ def _network_figure(
                     neighbours,
                     [size_of(node) for node in neighbours],
                     [node_colour(node) for node in neighbours],
-                    ring=dict(width=2.2, color="#f8f9fa"),
+                    ring=dict(width=2.2, color="#f2f4f7"),
                     name="direct connection",
                 )
             )
@@ -774,8 +987,8 @@ def _network_figure(
                     yanchor="bottom",
                     pad=dict(t=0, b=2, r=2),
                     bgcolor="rgba(11,18,32,0.92)",
-                    bordercolor="#3b4a66",
-                    font=dict(color="#e7ecf5", size=12),
+                    bordercolor="#2c3037",
+                    font=dict(color="#eef1f4", size=12),
                     buttons=[
                         dict(
                             label="▶ Animate the money flow",
@@ -798,9 +1011,9 @@ def _network_figure(
     figure.update_layout(
         height=620,
         margin=dict(l=0, r=0, t=10, b=0),
-        paper_bgcolor="#0b1220",
-        plot_bgcolor="#0b1220",
-        font=dict(color="#adb5bd"),
+        paper_bgcolor="#0c0d10",
+        plot_bgcolor="#0c0d10",
+        font=dict(color="#9aa0aa"),
         xaxis=dict(visible=False),
         yaxis=dict(visible=False),
         dragmode="pan",
@@ -821,7 +1034,7 @@ def _network_figure(
             yanchor="bottom",
             y=1.0,
             x=0.0,
-            font=dict(color="#8fa3bf", size=11),
+            font=dict(color="#8a909b", size=11),
             bgcolor="rgba(0,0,0,0)",
         ),
     )
@@ -914,9 +1127,9 @@ def _replay_readout(text: str) -> Dict[str, Any]:
         text=text,
         x=0.012, xanchor="left", y=0.015, yanchor="bottom",
         xref="paper", yref="paper", showarrow=False,
-        font=dict(color="#e7ecf5", size=12),
+        font=dict(color="#eef1f4", size=12),
         bgcolor="rgba(11,18,32,0.85)",
-        bordercolor="#2b3a55", borderwidth=1, borderpad=5,
+        bordercolor="#24272d", borderwidth=1, borderpad=5,
     )
 
 
@@ -971,7 +1184,7 @@ def _replay_figure(
     figure.add_trace(
         go.Scatter(
             x=xs, y=ys, mode="markers",
-            marker=dict(size=sizes, color=colours, line=dict(width=1, color="#0b1220")),
+            marker=dict(size=sizes, color=colours, line=dict(width=1, color="#0c0d10")),
             text=texts, hoverinfo="text", customdata=ids, showlegend=False,
         )
     )
@@ -1040,10 +1253,10 @@ def _replay_figure(
                 y=0.0, yanchor="top",
                 pad=dict(t=10, b=4, l=0, r=0),
                 bgcolor="rgba(11,18,32,0.9)",
-                bordercolor="#2b3a55",
+                bordercolor="#24272d",
                 borderwidth=1,
-                tickcolor="#2b3a55",
-                font=dict(color="#8fa3bf", size=11),
+                tickcolor="#24272d",
+                font=dict(color="#8a909b", size=11),
                 currentvalue=dict(visible=False),
                 steps=steps,
             )
@@ -1051,9 +1264,9 @@ def _replay_figure(
         height=620,
         # bottom margin reserved for the slider strip, so it never sits on the picture
         margin=dict(l=0, r=0, t=10, b=64),
-        paper_bgcolor="#0b1220",
-        plot_bgcolor="#0b1220",
-        font=dict(color="#adb5bd"),
+        paper_bgcolor="#0c0d10",
+        plot_bgcolor="#0c0d10",
+        font=dict(color="#9aa0aa"),
         # Fixed ranges: the frame that parks not-yet-existing nodes does not get to move the
         # view, and a drag on the slider does not either.  Panning and zooming still work.
         xaxis=dict(
@@ -1070,7 +1283,7 @@ def _replay_figure(
         annotations=[_replay_readout(snapshots[-1]["readout"])],
         legend=dict(
             orientation="h", yanchor="bottom", y=1.0, x=0.0,
-            font=dict(color="#8fa3bf", size=11), bgcolor="rgba(0,0,0,0)",
+            font=dict(color="#8a909b", size=11), bgcolor="rgba(0,0,0,0)",
         ),
     )
     return figure
@@ -1206,7 +1419,7 @@ def _timeline_figure(events: Sequence[Dict[str, Any]]) -> Any:
     figure.add_trace(
         go.Scatter(
             x=[min(whens), max(whens)], y=[0.0, 0.0], mode="lines",
-            line=dict(color="#1f2a44", width=2), hoverinfo="none", showlegend=False,
+            line=dict(color="#24272d", width=2), hoverinfo="none", showlegend=False,
         )
     )
     figure.add_trace(
@@ -1219,9 +1432,9 @@ def _timeline_figure(events: Sequence[Dict[str, Any]]) -> Any:
                     9 + 21 * (math.log1p(amount) / math.log1p(biggest)) if biggest > 0 else 11
                     for amount in amounts
                 ],
-                color=[EDGE_COLOURS.get(event["kind"], "#8fa3bf") for event in events],
+                color=[EDGE_COLOURS.get(event["kind"], "#8a909b") for event in events],
                 symbol=["diamond" if event["kind"] == "network" else "circle" for event in events],
-                line=dict(width=1, color="#0b1220"),
+                line=dict(width=1, color="#0c0d10"),
             ),
             text=[hover_text(event) for event in events],
             hoverinfo="text",
@@ -1231,11 +1444,176 @@ def _timeline_figure(events: Sequence[Dict[str, Any]]) -> Any:
     figure.update_layout(
         height=180,
         margin=dict(l=0, r=0, t=8, b=0),
-        paper_bgcolor="#0b1220",
-        plot_bgcolor="#0b1220",
-        font=dict(color="#8fa3bf", size=11),
+        paper_bgcolor="#0c0d10",
+        plot_bgcolor="#0c0d10",
+        font=dict(color="#8a909b", size=11),
         yaxis=dict(visible=False),
-        xaxis=dict(showgrid=True, gridcolor="#1a2438", zeroline=False),
+        xaxis=dict(showgrid=True, gridcolor="#1c1f24", zeroline=False),
+    )
+    return figure
+
+
+def _risk_band(score: float) -> str:
+    """Wording for a risk score, in the same bands the console already uses."""
+    if score >= 0.85:
+        return "Critical"
+    if score >= 0.70:
+        return "High"
+    if score >= 0.50:
+        return "Elevated"
+    return "Watch"
+
+
+def _risk_card_class(score: float) -> str:
+    """Left-accent class for a priority-queue alert card."""
+    if score >= 0.85:
+        return "crit"
+    if score >= 0.70:
+        return "high"
+    return "watch"
+
+
+def _map_marker_colour(score: float) -> str:
+    """Marker colour for a country's average risk band (matches the legend)."""
+    if score >= 0.85:
+        return "#ff8080"
+    if score >= 0.70:
+        return "#f6c453"
+    if score >= 0.50:
+        return "#7de3dd"
+    return "#cdf56d"
+
+
+def _world_map_figure(locations: Dict[str, Any], height: int = 560) -> Any:
+    """The offline world map: dark country outlines plus glowing country markers.
+
+    The basemap is the bundled Natural Earth GeoJSON (with India's full official boundary,
+    including Pakistan-administered Kashmir and Aksai Chin), embedded in the figure itself -
+    no tile server, no CDN, no request of any kind.  Countries with flagged accounts are filled
+    in a teal ramp by the number of alerts that touch them; the marker over each country
+    carries the risk band, the account count and the provider behind the traffic.
+    """
+    import plotly.graph_objects as go
+
+    geojson = world_geojson()
+    features = [feature for feature in geojson.get("features", []) if feature.get("properties")]
+    base_codes = [str(feature["properties"]["ISO_A2"]) for feature in features]
+    rows = [
+        row for row in locations.get("countries", [])
+        if row.get("latitude") is not None and row.get("longitude") is not None
+    ]
+    by_code = {row["country"]: row for row in rows}
+    biggest = max((int(row["alerts"]) for row in rows), default=1)
+
+    figure = go.Figure()
+    if base_codes:
+        z_values: List[float] = []
+        for code in base_codes:
+            row = by_code.get(code)
+            if row is None:
+                z_values.append(0.0)
+            else:
+                z_values.append(math.sqrt(max(int(row["alerts"]), 1)) / math.sqrt(max(biggest, 1)))
+        figure.add_trace(
+            go.Choropleth(
+                geojson=geojson,
+                featureidkey="properties.ISO_A2",
+                locations=base_codes,
+                z=z_values,
+                zmin=0.0,
+                zmax=1.0,
+                colorscale=[
+                    [0.0, "#14161a"],
+                    [0.001, "#123b3d"],
+                    [0.35, "#1a5d5b"],
+                    [0.7, "#2a8a85"],
+                    [1.0, "#4fc4bb"],
+                ],
+                marker=dict(line=dict(color="#272b31", width=0.5)),
+                showscale=False,
+                hoverinfo="skip",
+                name="world",
+            )
+        )
+
+    if rows:
+        latitudes = [float(row["latitude"]) for row in rows]
+        longitudes = [float(row["longitude"]) for row in rows]
+        sizes = [max(10.0, 10.0 + 5.2 * math.sqrt(max(int(row["alerts"]), 1))) for row in rows]
+        colours = [
+            _map_marker_colour(float(row.get("avg_risk", row["max_risk"]))) for row in rows
+        ]
+        # Soft halo behind each marker, so the flagged countries read as hot spots.
+        figure.add_trace(
+            go.Scattergeo(
+                lat=latitudes,
+                lon=longitudes,
+                mode="markers",
+                hoverinfo="skip",
+                marker=dict(
+                    size=[size * 2.15 for size in sizes],
+                    color=colours,
+                    opacity=0.15,
+                    line=dict(width=0),
+                ),
+                showlegend=False,
+            )
+        )
+        figure.add_trace(
+            go.Scattergeo(
+                lat=latitudes,
+                lon=longitudes,
+                mode="markers+text",
+                marker=dict(
+                    size=sizes,
+                    color=colours,
+                    opacity=0.97,
+                    line=dict(width=1.4, color="#0b0c0e"),
+                ),
+                text=[row["country"] for row in rows],
+                textposition="top center",
+                textfont=dict(color="#eef1f4", size=10, family="Inter, sans-serif"),
+                customdata=[
+                    [
+                        row["flag"],
+                        row["country_name"],
+                        int(row["alerts"]),
+                        int(row["mule_accounts"]),
+                        float(row.get("avg_risk", row["max_risk"])),
+                        float(row["max_risk"]),
+                        row["providers"][0] if row["providers"] else "provider unknown",
+                    ]
+                    for row in rows
+                ],
+                hovertemplate=(
+                    "<b>%{customdata[0]} %{customdata[1]}</b><br>"
+                    "%{customdata[2]} alert(s) · %{customdata[3]} mule account(s)<br>"
+                    "avg risk %{customdata[4]:.2f} · max %{customdata[5]:.2f}<br>"
+                    "%{customdata[6]}<extra></extra>"
+                ),
+                showlegend=False,
+            )
+        )
+
+    figure.update_layout(
+        height=height,
+        margin=dict(l=0, r=0, t=6, b=2),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="#8a909b", family="Inter, -apple-system, Segoe UI, sans-serif"),
+        geo=dict(
+            projection_type="natural earth",
+            showland=False,
+            showcountries=False,
+            showcoastlines=False,
+            showocean=False,
+            showlakes=False,
+            showrivers=False,
+            showframe=False,
+            bgcolor="rgba(0,0,0,0)",
+        ),
+        dragmode="pan",
+        showlegend=False,
     )
     return figure
 
@@ -1282,7 +1660,14 @@ local_by_id: Dict[str, Any] = {entry.get("alert_id"): entry for entry in local_a
 chain_report = verify_ledger_chain()
 
 with st.sidebar:
-    st.markdown(f"### 🔗 ChainTrace AI\n<span class='ct-sub'>v{__version__} · offline prototype</span>", unsafe_allow_html=True)
+    st.markdown(
+        f"<div class='ct-brand'>"
+        f"<div class='ct-brand-mark'>⛓</div>"
+        f"<div><div class='ct-brand-name'>ChainTrace AI</div>"
+        f"<div class='ct-brand-sub'>v{__version__} · offline console</div></div>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
     st.markdown("---")
     st.markdown(
         f"<span class='ct-pill {'ct-safe' if api_online else 'ct-warn'}'>"
@@ -1354,17 +1739,32 @@ filtered = [
 # --------------------------------------------------------------------------- #
 # header
 # --------------------------------------------------------------------------- #
-st.markdown("# ChainTrace AI")
 st.markdown(
-    "<div class='ct-sub'>Offline correlation of Bitcoin blockchain records with network metadata · "
-    "four ML analyses · explainable, hash-stamped alerts</div>",
+    f"""
+    <div class="ct-hero">
+      <div>
+        <div class="ct-kicker">SIH26146 · Bitcoin forensics</div>
+        <div class="ct-title">Investigation Dashboard</div>
+        <div class="ct-sub">Offline correlation of Bitcoin blockchain records with network metadata ·
+        four ML analyses · explainable, hash-stamped alerts · window
+        {config.DATASET_WINDOW_START:%d %b} – {config.DATASET_WINDOW_END:%d %b %Y}</div>
+      </div>
+      <div class="ct-chiprow">
+        <span class="ct-chip"><span class="ct-dot {'warn' if not api_online else ''}"></span>
+        {'API · live' if api_online else 'artefacts · filesystem'}</span>
+        <span class="ct-chip"><b>{len(alerts)}</b> alerts</span>
+        <span class="ct-chip"><b>{stats.get('transactions', 0):,}</b> transactions</span>
+        <span class="ct-chip">v{__version__} · 100% offline</span>
+      </div>
+    </div>
+    """,
     unsafe_allow_html=True,
 )
-st.write("")
 
-overview_tab, graph_tab, infra_tab, evidence_tab = st.tabs(
+overview_tab, world_tab, graph_tab, infra_tab, evidence_tab = st.tabs(
     [
         "🎯 Ranked Alerts",
+        "🌍 World Map",
         "🕸 Interactive Graph",
         "🌐 Infrastructure",
         "🔒 Evidence & Integrity",
@@ -1399,6 +1799,42 @@ with overview_tab:
     col8.metric("Anomalies flagged", counts.get("anomalies_flagged", 0))
     col9.metric("Evidence hashes", len(alerts))
     col10.metric("Pipeline time", f"{summary.get('duration_seconds', 0):.1f}s")
+
+    # The priority queue: the same alerts the table below ranks, drawn as scannable cards
+    # (the reference look) so the first thing an analyst sees is the handful that matter.
+    queue = sorted(
+        filtered,
+        key=lambda alert: (-float(alert.get("risk_score") or 0.0), str(alert.get("alert_id"))),
+    )[:5]
+    if queue:
+        cards: List[str] = []
+        for alert in queue:
+            score = float(alert.get("risk_score") or 0.0)
+            band = _risk_card_class(score)
+            reasons = alert.get("reasons") or []
+            reason_text = _escape_html(str(reasons[0])) if reasons else "No reason recorded."
+            confidence = float(alert.get("confidence") or 0.0)
+            entity = str(alert["entity"])
+            short_entity = entity if alert["entity_type"] == "wallet" else f"{entity[:18]}…"
+            cards.append(
+                f"<div class='ct-alert-card {band}'>"
+                f"<div><div class='ct-alert-title'>"
+                f"<span class='ct-mono'>{_escape_html(str(alert.get('alert_id', '')))}</span>"
+                f"<span class='ct-pill {risk_class(score)}'>{_risk_band(score)} · {score:.2f}</span>"
+                f"<span class='ct-mono'>{_escape_html(str(alert['entity_type']))} · "
+                f"{_escape_html(short_entity)}</span></div>"
+                f"<div class='ct-alert-reason'>{reason_text}</div></div>"
+                f"<div class='ct-alert-meta'><div class='ct-alert-score'>{score:.2f}</div>"
+                f"<div class='ct-alert-sub'>confidence {confidence:.2f}</div></div>"
+                f"</div>"
+            )
+        st.markdown(
+            "<div class='ct-queue-head'>"
+            "<div class='ct-queue-title'>⚡ Alert priority queue</div>"
+            f"<div class='ct-queue-sub'>top {len(queue)} of {len(filtered)} alerts · sorted by risk</div>"
+            "</div>" + "".join(cards),
+            unsafe_allow_html=True,
+        )
 
     with st.expander("📦 Take the bundled sample dataset with you", expanded=False):
         st.caption(
@@ -1608,7 +2044,156 @@ with overview_tab:
             )
 
 # --------------------------------------------------------------------------- #
-# tab 2 - interactive graph
+# tab 2 - global map of mule accounts (offline basemap)
+# --------------------------------------------------------------------------- #
+with world_tab:
+    st.markdown(
+        "<div class='ct-section-head'>"
+        "<div class='ct-kicker'>GLOBAL FOOTPRINT</div>"
+        "<div class='ct-section-title'>🌍 Where the mule accounts are located</div>"
+        "<div class='ct-section-sub'>Every flagged wallet and transaction is placed in the countries its "
+        "correlated network packets came from. The bundled basemap draws India's full official boundary "
+        "(including Pakistan-administered Kashmir and Aksai Chin) and needs no tile server or internet.</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+    correlated_rows: List[Dict[str, Any]] = []
+    if config.CORRELATED_PATH.exists():
+        try:
+            correlated_rows = (
+                pd.read_csv(config.CORRELATED_PATH).fillna("").to_dict(orient="records")
+            )
+        except Exception:
+            correlated_rows = []
+    locations = mule_locations(local_alerts or alerts, graph_payload, correlated_rows)
+    country_rows = locations.get("countries", [])
+
+    w1, w2, w3, w4 = st.columns(4)
+    w1.metric("Mule accounts located", locations.get("located_wallets", 0))
+    w2.metric("Countries in footprint", locations.get("distinct_countries", 0))
+    w3.metric(
+        "Alerts geolocated",
+        f"{locations.get('located_alerts', 0)}/{locations.get('total_alerts', 0)}",
+    )
+    lead_country = country_rows[0] if country_rows else None
+    w4.metric(
+        "Highest-risk country",
+        f"{lead_country['flag']} {lead_country['country']}" if lead_country else "-",
+    )
+
+    if not country_rows:
+        st.info(
+            "No alert carries a country yet - correlate the network records and run the analysis "
+            "again from the sidebar."
+        )
+    else:
+        st.plotly_chart(_world_map_figure(locations), use_container_width=True, key="ct_world_map")
+        st.markdown(
+            "<div class='ct-legend'>"
+            "<span><i style='background:#4fc4bb'></i>country fill = alert count</span>"
+            "<span>marker colour = average risk</span>"
+            "<span><i style='background:#ff8080'></i>critical</span>"
+            "<span><i style='background:#f6c453'></i>high</span>"
+            "<span><i style='background:#7de3dd'></i>elevated</span>"
+            "<span><i style='background:#cdf56d'></i>watch</span>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+        left, right = st.columns([1.25, 1])
+        with left:
+            st.markdown("**Countries carrying flagged accounts**")
+            st.dataframe(
+                pd.DataFrame(
+                    [
+                        {
+                            "Country": f"{row['flag']} {row['country_name']}",
+                            "Mule accounts": row["mule_accounts"],
+                            "Transaction alerts": row["transaction_alerts"],
+                            "Alerts": row["alerts"],
+                            "Max risk": round(float(row["max_risk"]), 2),
+                            "Providers": len(row["providers"]),
+                            "Top provider": row["providers"][0] if row["providers"] else "-",
+                        }
+                        for row in country_rows
+                    ]
+                ),
+                hide_index=True,
+                use_container_width=True,
+                column_config={
+                    "Max risk": st.column_config.ProgressColumn(
+                        "Max risk", min_value=0.0, max_value=1.0, format="%.2f"
+                    ),
+                },
+            )
+            st.caption(
+                f"{locations.get('located_alerts', 0)} of {locations.get('total_alerts', 0)} alerts "
+                "carry a country through correlated packets on their transactions"
+                + (
+                    f"; {locations.get('unlocated_alerts', 0)} have no network evidence yet."
+                    if locations.get("unlocated_alerts")
+                    else "."
+                )
+                + " Country comes from the source-IP GeoIP field, so it is the location of the "
+                "network evidence, not a proven residence of an owner."
+            )
+        with right:
+            labels = [
+                f"{row['flag']} {row['country_name']} · {row['alerts']} alert(s)"
+                for row in country_rows
+            ]
+            # A selectbox contains a search field, so its selected text can be clicked
+            # into and typed over.  The country picker is a short, fixed list, so a
+            # radio list does the same job without an editable text field (and without
+            # a blinking cursor sitting inside the chosen country's name).
+            picked = st.radio("Explore a country", labels, key="world_country")
+            row = country_rows[labels.index(picked)]
+            st.markdown(
+                f"<div class='ct-card'>"
+                f"<div class='ct-kicker'>Country dossier</div>"
+                f"<div class='ct-section-title'>{row['flag']} {_escape_html(row['country_name'])}</div>"
+                f"<div class='ct-section-sub'>{row['alerts']} alert(s) · {row['mule_accounts']} mule "
+                f"account(s) · max risk {row['max_risk']:.2f}</div>"
+                f"<div style='margin-top:10px'>"
+                + "".join(
+                    f"<span class='ct-pill ct-info' style='margin:2px 4px 2px 0'>{_escape_html(provider)}</span>"
+                    for provider in row["providers"][:4]
+                )
+                + "</div></div>",
+                unsafe_allow_html=True,
+            )
+            st.markdown("**Flagged accounts in this country**")
+            st.dataframe(
+                pd.DataFrame(
+                    [
+                        {
+                            "Entity": (
+                                entity["entity"]
+                                if entity["entity_type"] == "wallet"
+                                else f"{entity['entity'][:18]}…"
+                            ),
+                            "Type": entity["entity_type"],
+                            "Risk": round(float(entity["risk_score"]), 2),
+                            "Top reason": entity["reason"],
+                        }
+                        for entity in row["entities"][:12]
+                    ]
+                ),
+                hide_index=True,
+                use_container_width=True,
+                height=min(360, 42 + 35 * min(len(row["entities"]), 12)),
+            )
+        st.caption(
+            "Basemap: public-domain Natural Earth 110m outlines with India's national boundary as per "
+            "the Government of India (LGD via bharatlas.com, CC BY 4.0) - the full map of India, "
+            "including Pakistan-administered Kashmir and Aksai Chin. Bundled at "
+            "`app/assets/world_countries.geojson`, so the map needs no tile server. Replace "
+            "`data/geo/mock_geoip.json` with real MaxMind GeoLite2 databases to move the markers "
+            "from synthetic to real geography."
+        )
+
+# --------------------------------------------------------------------------- #
+# tab 3 - interactive graph
 # --------------------------------------------------------------------------- #
 with graph_tab:
     nodes = graph_payload.get("nodes", [])
@@ -1716,6 +2301,7 @@ with graph_tab:
             st.session_state["graph_epoch"] = int(st.session_state.get("graph_epoch", 0)) + 1
             st.session_state["node_search_box"] = ""
             st.session_state.pop("focus_row_seen", None)
+            st.session_state.pop("graph_search_applied", None)
 
         # When each node first appears - the timeline replay is built on this.
         first_seen = first_seen_by_edge(edges)
@@ -1937,12 +2523,21 @@ with graph_tab:
             # tap to focus: the click becomes the next rung of the ladder
             # -------------------------------------------------------------- #
             chosen = _selected_node_id(event, risk_by_id)
-            if not chosen and node_search:
-                match = next(
-                    (node for node in nodes if node_search.lower() in str(node["id"]).lower()),
-                    None,
-                )
-                chosen = match["id"] if match else None
+            search_text = node_search.strip()
+            if not chosen and search_text:
+                # A search chooses the focus once.  Without this check the same search
+                # text matches again on every rerun, so after a search the hop dropdown,
+                # Back one hop and the connections table all got pulled back to the
+                # searched node instead of walking the ladder.
+                if search_text != st.session_state.get("graph_search_applied"):
+                    match = next(
+                        (node for node in nodes if search_text.lower() in str(node["id"]).lower()),
+                        None,
+                    )
+                    chosen = match["id"] if match else None
+                    st.session_state["graph_search_applied"] = search_text
+            elif not search_text:
+                st.session_state.pop("graph_search_applied", None)
             # A selection only counts if it is new, or if it comes from a chart instance we have
             # not acted on yet (see the epoch bookkeeping in move_focus / back_one_hop).
             already_handled = (
@@ -2135,7 +2730,10 @@ with graph_tab:
                             hide_index=True, use_container_width=True,
                             height=min(430, 40 + 35 * len(events)),
                             on_select="rerun", selection_mode="single-row",
-                            key="focus_connections",
+                            # the epoch changes on every hop, so an old selected row is
+                            # not re-read against the next node's table (which would
+                            # hop again by itself)
+                            key=f"focus_connections_{int(st.session_state.get('graph_epoch', 0))}",
                         )
                         st.caption("Click a row to walk to that counterparty.")
                         try:
